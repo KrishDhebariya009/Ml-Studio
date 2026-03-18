@@ -5,6 +5,7 @@ import os
 
 from models.database import db, TokenBlocklist
 from authorization import auth_bp, bcrypt
+from datasets import datasets_bp
 
 def create_app():
     app = Flask(__name__)
@@ -22,6 +23,9 @@ def create_app():
     # Token expiration times
     app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=1)
 
+    # File upload limit (50 MB)
+    app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
+
     # Initialize extensions
     db.init_app(app)
     bcrypt.init_app(app)
@@ -29,6 +33,7 @@ def create_app():
 
     # Register blueprints
     app.register_blueprint(auth_bp)
+    app.register_blueprint(datasets_bp)
 
     # Set up JWT blocklist loader
     @jwt.token_in_blocklist_loader

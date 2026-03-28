@@ -6,6 +6,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from werkzeug.utils import secure_filename
 
 from models.database import db, Dataset, User
+from preprocessing.analyzer import DatasetAnalyzer
 
 datasets_bp = Blueprint('datasets', __name__, url_prefix='/datasets')
 
@@ -149,3 +150,31 @@ def download_dataset(dataset_id):
         return jsonify({"error": "File not found on disk"}), 404
 
     return send_file(abs_path, as_attachment=True, download_name=dataset.name)
+
+
+# ---------------------------------------------------------------------------
+# GET /datasets/<id>/meta  — profile a raw dataset
+# ---------------------------------------------------------------------------
+@datasets_bp.route('/<int:dataset_id>/meta', methods=['GET'])
+@jwt_required()
+def dataset_meta(dataset_id):
+    user_id = int(get_jwt_identity())
+    dataset = Dataset.query.filter_by(id=dataset_id, user_id=user_id).first()
+    if not dataset:
+        return jsonify({"error": "Dataset not found"}), 404
+
+    abs_path = os.path.join(current_app.root_path, dataset.file_path)
+    if not os.path.exists(abs_path):
+        return jsonify({"error": "File not found on disk"}), 404
+
+    try:
+        df   = DatasetAnalyzer.load_dataframe(abs_path)
+        meta = DatasetAnalyzer.compute_meta(df)
+    except Exception as e:
+        return jsonify({"error": f"Failed to analyse dataset: {str(e)}"}), 500
+
+    return jsonify({
+        "dataset_id": dataset_id,
+        "name":       dataset.name,
+        "meta":       meta,
+    }), 200

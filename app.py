@@ -7,6 +7,7 @@ from models.database import db, TokenBlocklist
 from authorization import auth_bp, bcrypt
 from datasets import datasets_bp
 from preprocess import preprocess_bp
+from experiments import experiments_bp
 
 def create_app():
     app = Flask(__name__)
@@ -36,6 +37,7 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(datasets_bp)
     app.register_blueprint(preprocess_bp)
+    app.register_blueprint(experiments_bp)
 
     # Set up JWT blocklist loader
     @jwt.token_in_blocklist_loader

@@ -6,10 +6,16 @@ import pandas as pd
 class DatasetAnalyzer:
     """Reads a dataset file and returns a full statistical profile (meta)."""
 
-    # Column names that strongly suggest an ID / non-feature role
+    # Column names that strongly suggest an ID / non-feature / datetime role.
+    # Substrings are matched against the lower-cased, stripped column name.
     _ID_KEYWORDS = {
+        # identifiers
         'id', 'key', 'uuid', 'index', 'idx', 'code', 'url',
         'ip', 'hash', 'token', 'session', 'guid', 'ref',
+        # datetime / temporal — should not be used as raw features
+        'date', 'time', 'datetime', 'timestamp', 'ts', 'created',
+        'updated', 'modified', 'joined', 'joindate', 'dob', 'birth',
+        'year', 'month', 'day',
     }
     # Column names that suggest the target variable
     _TARGET_KEYWORDS = {'target', 'label', 'y', 'class', 'output', 'result', 'outcome'}

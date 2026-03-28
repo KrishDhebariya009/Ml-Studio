@@ -21,8 +21,17 @@ from sklearn.preprocessing import (
 # ─────────────────────────────────────────────────────────────────────────────
 # helpers
 # ─────────────────────────────────────────────────────────────────────────────
-_ID_KEYWORDS = {'id', 'key', 'uuid', 'index', 'idx', 'code',
-                'url', 'ip', 'hash', 'token', 'session', 'guid', 'ref'}
+# Substrings matched against lower-cased, stripped column names.
+# Mirrors DatasetAnalyzer._ID_KEYWORDS — keep both in sync.
+_ID_KEYWORDS = {
+    # identifiers
+    'id', 'key', 'uuid', 'index', 'idx', 'code', 'url',
+    'ip', 'hash', 'token', 'session', 'guid', 'ref',
+    # datetime / temporal — should not be used as raw features
+    'date', 'time', 'datetime', 'timestamp', 'ts', 'created',
+    'updated', 'modified', 'joined', 'joindate', 'dob', 'birth',
+    'year', 'month', 'day',
+}
 
 
 def _numeric(df: pd.DataFrame, columns=None):

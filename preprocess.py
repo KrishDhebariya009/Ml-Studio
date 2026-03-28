@@ -25,6 +25,35 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from werkzeug.utils import secure_filename
 
 from models.database import Dataset, PreprocessedDataset, db
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Internal helper — load file from either a raw dataset or a preprocessed one
+# ─────────────────────────────────────────────────────────────────────────────
+def _resolve_source(body: dict, user_id: int):
+    """
+    Accepts body with 'dataset_id' OR 'preprocessed_id'.
+    Returns (source_label, abs_path, error_response | None)
+    source_label is 'dataset:<id>' or 'preprocessed:<id>'
+    """
+    dataset_id      = body.get('dataset_id')
+    preprocessed_id = body.get('preprocessed_id')
+
+    if preprocessed_id:
+        pre = PreprocessedDataset.query.filter_by(id=int(preprocessed_id), user_id=user_id).first()
+        if not pre:
+            return None, None, (jsonify({"error": "Preprocessed dataset not found."}), 404)
+        path = os.path.join(current_app.root_path, pre.file_path)
+        if not os.path.exists(path):
+            return None, None, (jsonify({"error": "Preprocessed file not found on disk."}), 404)
+        return f"preprocessed:{preprocessed_id}", path, None
+
+    if dataset_id:
+        ds, result = _load_dataset(int(dataset_id), user_id)
+        if ds is None:
+            return None, None, result
+        return f"dataset:{dataset_id}", result, None
+
+    return None, None, (jsonify({"error": "dataset_id or preprocessed_id is required."}), 400)
 from preprocessing.analyzer import DatasetAnalyzer
 from preprocessing.executor import PipelineExecutor
 from preprocessing.pipeline_gen import PipelineGenerator
@@ -50,8 +79,13 @@ def _sha256_file(path: str) -> str:
 
 
 def _pipeline_hash(pipeline: list) -> str:
-    """Stable SHA-256 of a pipeline list (used as cache key)."""
-    canonical = json.dumps(pipeline, sort_keys=True, default=str)
+    """
+    Stable SHA-256 of a pipeline list (used as cache key).
+    Steps are sorted by step_order before hashing so that two pipelines
+    with the same steps in different list positions produce the same hash.
+    """
+    normalised = sorted(pipeline, key=lambda s: s.get('step_order', 9999))
+    canonical  = json.dumps(normalised, sort_keys=True, default=str)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -108,23 +142,45 @@ def _validate_pipeline_structure(pipeline) -> list[str]:
 @preprocess_bp.route('/preprocess/generate', methods=['POST'])
 @jwt_required()
 def generate_pipeline():
+    """
+    Accepts either:
+      {"dataset_id": X, "problem_type": "..."}
+      {"preprocessed_id": X, "problem_type": "..."}   ← analyze already-preprocessed file
+
+    Returns pipeline candidates tailored to the file's actual structure.
+    """
     user_id = int(get_jwt_identity())
     body    = request.get_json(silent=True) or {}
 
-    dataset_id   = body.get('dataset_id')
-    problem_type = body.get('problem_type', '')
+    problem_type    = (body.get('problem_type') or '').strip()
+    dataset_id      = body.get('dataset_id')
+    preprocessed_id = body.get('preprocessed_id')
 
-    if not dataset_id:
-        return jsonify({"error": "dataset_id is required."}), 400
+    if not dataset_id and not preprocessed_id:
+        return jsonify({"error": "dataset_id or preprocessed_id is required."}), 400
     if not problem_type:
         return jsonify({"error": "problem_type is required "
                                   "(classification | regression | clustering | not_sure)."}), 400
 
-    ds, result = _load_dataset(int(dataset_id), user_id)
-    if ds is None:
-        return result
+    # ── Resolve file path ─────────────────────────────────────────────────────
+    if preprocessed_id:
+        pre = PreprocessedDataset.query.filter_by(id=int(preprocessed_id), user_id=user_id).first()
+        if not pre:
+            return jsonify({"error": "Preprocessed dataset not found."}), 404
+        abs_path = os.path.join(current_app.root_path, pre.file_path)
+        if not os.path.exists(abs_path):
+            return jsonify({"error": "Preprocessed file not found on disk."}), 404
+        source_key  = 'preprocessed_id'
+        source_val  = int(preprocessed_id)
+    else:
+        ds, result = _load_dataset(int(dataset_id), user_id)
+        if ds is None:
+            return result
+        abs_path   = result
+        source_key = 'dataset_id'
+        source_val = int(dataset_id)
 
-    abs_path = result  # _load_dataset returns path as second value when ds is valid
+    # ── Analyse file + generate candidates ───────────────────────────────────
     try:
         df   = DatasetAnalyzer.load_dataframe(abs_path)
         meta = DatasetAnalyzer.compute_meta(df)
@@ -141,7 +197,7 @@ def generate_pipeline():
 
     return jsonify({
         "status":       "ok",
-        "dataset_id":   dataset_id,
+        source_key:     source_val,
         "problem_type": problem_type,
         "meta": {
             "rows":            meta['rows'],
@@ -227,29 +283,36 @@ def apply_pipeline():
     abs_input_path = result
 
     # ── cache lookup ─────────────────────────────────────────────────
+    # Cache key = (user_id, dataset_id, pipeline_hash).
+    # Pipeline_hash is stable: steps sorted by step_order before hashing,
+    # so clf_A and clf_B with different steps always produce different hashes.
+    # Pass force_recompute=true to bypass and create a fresh version.
     p_hash = _pipeline_hash(pipeline)
     if not force_recompute:
         cached = PreprocessedDataset.query.filter_by(
             user_id=user_id, dataset_id=int(dataset_id),
             pipeline_hash=p_hash,
         ).first()
-        # also verify the source file hasn't changed
+        # Also verify the source file hasn't been replaced (same raw file hash)
         if cached and cached.preprocessing_log:
             log_obj = json.loads(cached.preprocessing_log)
             if log_obj.get('dataset_file_hash') == ds.file_hash:
                 return jsonify({
-                    "status":           "success",
-                    "cached":           True,
-                    "message":          "Existing preprocessed file reused (cache hit).",
-                    "preprocessed_id":  cached.id,
-                    "name":             cached.name,
-                    "file_path":        cached.file_path,
-                    "file_hash":        cached.file_hash,
-                    "rows_in":          cached.rows_in,
-                    "rows_out":         cached.rows_out,
-                    "cols_in":          cached.cols_in,
-                    "cols_out":         cached.cols_out,
-                    "created_at":       cached.created_at.isoformat(),
+                    "status":          "success",
+                    "cached":          True,
+                    "message":         (
+                        "This exact pipeline was already applied to this dataset. "
+                        "Returning cached result. Pass force_recompute=true to reprocess."
+                    ),
+                    "preprocessed_id": cached.id,
+                    "name":            cached.name,
+                    "file_path":       cached.file_path,
+                    "file_hash":       cached.file_hash,
+                    "rows_in":         cached.rows_in,
+                    "rows_out":        cached.rows_out,
+                    "cols_in":         cached.cols_in,
+                    "cols_out":        cached.cols_out,
+                    "created_at":      cached.created_at.isoformat(),
                 }), 200
 
     # ── load dataset ─────────────────────────────────────────────────

@@ -5,15 +5,15 @@ services:
     container_name: mlstudio_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: mlstudio
-      POSTGRES_PASSWORD: mlstudio_pass
-      POSTGRES_DB: mlstudio
+      POSTGRES_USER: ${POSTGRES_USER:-mlstudio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mlstudio_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-mlstudio}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mlstudio -d mlstudio"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mlstudio} -d ${POSTGRES_DB:-mlstudio}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,9 +25,10 @@ services:
     container_name: mlstudio_backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://mlstudio:mlstudio_pass@db:5432/mlstudio
-      SECRET_KEY: super-secret-key-change-in-production
-      JWT_SECRET_KEY: super-jwt-secret-key-change-in-production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mlstudio}:${POSTGRES_PASSWORD:-mlstudio_pass}@db:5432/${POSTGRES_DB:-mlstudio}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-jwt-secret-key}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     volumes:
       - datasets_data:/app/datasets
       - preprocessed_data:/app/preprocessed
@@ -38,18 +39,18 @@ services:
       db:
         condition: service_healthy
 
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile.frontend
-    container_name: mlstudio_frontend
-    restart: unless-stopped
-    environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:5000}
-    ports:
-      - "5173:5173"
-    depends_on:
-      - backend
+  # frontend is hosted on Vercel in production
+  # uncomment below for local development without Vercel
+  # frontend:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.frontend
+  #   container_name: mlstudio_frontend
+  #   restart: unless-stopped
+  #   ports:
+  #     - "5173:5173"
+  #   depends_on:
+  #     - backend
 
 volumes:
   postgres_data:

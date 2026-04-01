@@ -22,8 +22,8 @@ def create_app():
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
     # Security Keys
-    app.config['SECRET_KEY'] = 'super-secret-key-change-in-production'
-    app.config['JWT_SECRET_KEY'] = 'super-jwt-secret-key-change-in-production'
+    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key')
+    app.config['JWT_SECRET_KEY'] = os.environ.get('JWT_SECRET_KEY', 'dev-jwt-secret-key')
     
     # Token expiration times
     app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=1)
@@ -35,8 +35,9 @@ def create_app():
     db.init_app(app)
     bcrypt.init_app(app)
     jwt = JWTManager(app)
-    CORS(app, origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-         supports_credentials=True)
+    raw_origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    allowed_origins = [o.strip() for o in raw_origins.split(",")]
+    CORS(app, origins=allowed_origins, supports_credentials=False)
 
     # Register blueprints
     app.register_blueprint(auth_bp)

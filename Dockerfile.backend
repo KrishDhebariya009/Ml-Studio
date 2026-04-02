@@ -13,7 +13,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
-COPY app.py authorization.py datasets.py preprocess.py experiments.py ./
+COPY app.py authorization.py datasets.py preprocess.py experiments.py explain.py ./
 COPY models/ ./models/
 COPY ml/ ./ml/
 COPY preprocessing/ ./preprocessing/

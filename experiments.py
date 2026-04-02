@@ -338,13 +338,14 @@ def run_experiment(exp_id):
     n_completed = 0
     for r in model_results:
         row = ExperimentResult(
-            experiment_id   = exp_id,
-            model_name      = r["model_name"],
-            metrics_json    = json.dumps(r["metrics"])      if r["metrics"]         else None,
-            model_file_path = r["model_file_path"],
-            training_time   = r["training_time"],
-            status          = r["status"],
-            error_message   = r["error_message"],
+            experiment_id          = exp_id,
+            model_name             = r["model_name"],
+            metrics_json           = json.dumps(r["metrics"])             if r["metrics"]             else None,
+            feature_importance_json= json.dumps(r["feature_importance"])  if r.get("feature_importance") else None,
+            model_file_path        = r["model_file_path"],
+            training_time          = r["training_time"],
+            status                 = r["status"],
+            error_message          = r["error_message"],
         )
         db.session.add(row)
         if r["status"] == "completed":

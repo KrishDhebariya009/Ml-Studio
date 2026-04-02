@@ -33,6 +33,7 @@ from .metrics import (
     compute_regression_metrics,
     compute_clustering_metrics,
 )
+from .explainer import get_feature_importance
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
@@ -141,12 +142,13 @@ def run_supervised(ctx: dict, results_dir: str) -> list:
 
     for model_name in ctx["selected_models"]:
         entry = {
-            "model_name":      model_name,
-            "status":          "failed",
-            "metrics":         {},
-            "model_file_path": None,
-            "training_time":   None,
-            "error_message":   None,
+            "model_name":           model_name,
+            "status":               "failed",
+            "metrics":              {},
+            "feature_importance":   None,
+            "model_file_path":      None,
+            "training_time":        None,
+            "error_message":        None,
         }
 
         try:
@@ -171,15 +173,21 @@ def run_supervised(ctx: dict, results_dir: str) -> list:
             else:
                 metrics = compute_regression_metrics(y_test.values, y_pred)
 
+            # Compute feature importance (never raises — returns {type, features})
+            feature_importance = get_feature_importance(
+                model, X_train, list(X_train.columns)
+            )
+
             # Save .pkl
             _save_model(model, results_dir, model_name)
             rel = _rel_path(ctx["user_id"], ctx["experiment_id"], f"{model_name}.pkl")
 
             entry.update({
-                "status":          "completed",
-                "metrics":         metrics,
-                "model_file_path": rel,
-                "training_time":   elapsed,
+                "status":             "completed",
+                "metrics":            metrics,
+                "feature_importance": feature_importance,
+                "model_file_path":    rel,
+                "training_time":      elapsed,
             })
 
         except Exception as exc:

@@ -81,4 +81,20 @@ export const dashboardAPI = {
   get: () => API.get('/dashboard'),
 }
 
+// ── Explainability (XAI) ──────────────────────────────────────────────────────
+export const explainAPI = {
+  // Feature importance (from DB — fast)
+  importance: (resultId)              => API.get(`/explain/${resultId}/importance`),
+  // Feature names + stats for input form building
+  features:   (resultId)              => API.get(`/explain/${resultId}/features`),
+  // SHAP for a custom row  { row: { feature: value } }
+  shap:       (resultId, row)         => API.post(`/explain/${resultId}/shap`,    { row }),
+  // LIME for a custom row
+  lime:       (resultId, row)         => API.post(`/explain/${resultId}/lime`,    { row }),
+  // What-If prediction for a custom row
+  predict:    (resultId, row)         => API.post(`/explain/${resultId}/predict`, { row }),
+  // Bias detection for a sensitive column
+  bias:       (resultId, sensitiveCol)=> API.post(`/explain/${resultId}/bias`,    { sensitive_col: sensitiveCol }),
+}
+
 export default API

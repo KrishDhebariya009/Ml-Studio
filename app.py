@@ -9,6 +9,7 @@ from authorization import auth_bp, bcrypt
 from datasets import datasets_bp
 from preprocess import preprocess_bp
 from experiments import experiments_bp
+from explain import explain_bp
 
 def create_app():
     app = Flask(__name__)
@@ -43,6 +44,7 @@ def create_app():
     app.register_blueprint(datasets_bp)
     app.register_blueprint(preprocess_bp)
     app.register_blueprint(experiments_bp)
+    app.register_blueprint(explain_bp)
 
     # Set up JWT blocklist loader
     @jwt.token_in_blocklist_loader
@@ -76,9 +78,19 @@ def create_app():
         ), 401
 
 
-    # Create tables before first request
+    # Create tables + run lightweight column migrations
     with app.app_context():
         db.create_all()
+        # Add feature_importance_json column if it doesn't exist yet
+        # (db.create_all won't alter existing tables)
+        try:
+            db.session.execute(db.text(
+                "ALTER TABLE experiment_results "
+                "ADD COLUMN IF NOT EXISTS feature_importance_json TEXT"
+            ))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
 
     @app.route('/')
     def index():

@@ -29,9 +29,9 @@ services:
       SECRET_KEY: super-secret-key-change-in-production
       JWT_SECRET_KEY: super-jwt-secret-key-change-in-production
     volumes:
-      - ./datasets:/app/datasets
-      - ./preprocessed:/app/preprocessed
-      - ./saved_models:/app/saved_models
+      - datasets_data:/app/datasets
+      - preprocessed_data:/app/preprocessed
+      - models_data:/app/saved_models
     ports:
       - "5000:5000"
     depends_on:
@@ -44,8 +44,6 @@ services:
       dockerfile: Dockerfile.frontend
     container_name: mlstudio_frontend
     restart: unless-stopped
-    environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:5000}
     ports:
       - "5173:5173"
     depends_on:
@@ -53,3 +51,6 @@ services:
 
 volumes:
   postgres_data:
+  datasets_data:
+  preprocessed_data:
+  models_data:

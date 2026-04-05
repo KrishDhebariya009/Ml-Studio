@@ -36,8 +36,8 @@ def create_app():
     db.init_app(app)
     bcrypt.init_app(app)
     jwt = JWTManager(app)
-    CORS(app, origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-         supports_credentials=True)
+    CORS(app, origins=["*"],
+         supports_credentials=False)
 
     # Register blueprints
     app.register_blueprint(auth_bp)

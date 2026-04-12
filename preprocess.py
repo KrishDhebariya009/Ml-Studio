@@ -489,3 +489,27 @@ def delete_preprocessed(pre_id):
     db.session.delete(record)
     db.session.commit()
     return jsonify({"status": "ok", "message": f"Deleted '{record.name}'."}), 200
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GET /preprocessed/<id>/analyze?target=<col>  — detailed column inspection
+# ─────────────────────────────────────────────────────────────────────────────
+@preprocess_bp.route('/preprocessed/<int:pre_id>/analyze', methods=['GET'])
+@jwt_required()
+def analyze_preprocessed(pre_id):
+    from datasets import _compute_inspect
+    user_id = int(get_jwt_identity())
+    record  = PreprocessedDataset.query.filter_by(id=pre_id, user_id=user_id).first()
+    if not record:
+        return jsonify({"error": "Preprocessed dataset not found."}), 404
+
+    abs_path = _abs(record.file_path)
+    if not os.path.exists(abs_path):
+        return jsonify({"error": "File not found on disk."}), 404
+
+    target = request.args.get('target') or None
+    try:
+        df = pd.read_csv(abs_path, low_memory=False)
+        return jsonify(_compute_inspect(df, target, record.name, pre_id)), 200
+    except Exception as e:
+        return jsonify({"error": f"Failed to analyse preprocessed dataset: {str(e)}"}), 500

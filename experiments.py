@@ -23,6 +23,7 @@ from datetime import datetime
 
 from flask import Blueprint, jsonify, request, send_file, current_app
 from flask_jwt_extended import get_jwt_identity, jwt_required
+from sqlalchemy import func
 
 from ml.model_registry import MODEL_REGISTRY, list_models
 from ml.trainer import run_clustering, run_supervised
@@ -581,6 +582,22 @@ def dashboard():
         for s in ("created", "running", "completed", "failed")
     }
 
+    exp_by_type = {
+        pt: Experiment.query.filter_by(user_id=user_id, problem_type=pt).count()
+        for pt in ("classification", "regression", "clustering")
+    }
+
+    # Count completed results grouped by model_name
+    _models_rows = (
+        db.session.query(ExperimentResult.model_name, func.count(ExperimentResult.id))
+        .join(Experiment, ExperimentResult.experiment_id == Experiment.id)
+        .filter(Experiment.user_id == user_id, ExperimentResult.status == "completed")
+        .group_by(ExperimentResult.model_name)
+        .all()
+    )
+    models_used = [{"model_name": name, "count": cnt} for name, cnt in _models_rows]
+    models_used.sort(key=lambda x: -x["count"])
+
     # ── Recent items ──────────────────────────────────────────────────────────
     recent_datasets = (
         Dataset.query.filter_by(user_id=user_id)
@@ -630,6 +647,8 @@ def dashboard():
             "total_preprocessed":    total_preprocessed,
             "total_experiments":     total_experiments,
             "experiments_by_status": exp_by_status,
+            "experiments_by_type":   exp_by_type,
+            "models_used":           models_used,
         },
         "recent_datasets":     [d.to_dict() for d in recent_datasets],
         "recent_preprocessed": [p.to_dict() for p in recent_preprocessed],

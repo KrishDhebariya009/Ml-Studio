@@ -44,6 +44,7 @@ export const datasetsAPI = {
   list:     ()          => API.get('/datasets/'),
   get:      (id)        => API.get(`/datasets/${id}`),
   meta:     (id)        => API.get(`/datasets/${id}/meta`),
+  analyze:  (id, target) => API.get(`/datasets/${id}/analyze`, { params: target ? { target } : {} }),
   delete:   (id)        => API.delete(`/datasets/${id}`),
   download: (id)        => `${BASE_URL}/datasets/${id}/download`,
 }
@@ -58,6 +59,7 @@ export const preprocessAPI = {
   listResults:     ()        => API.get('/preprocessed/'),
   getResult:       (id)      => API.get(`/preprocessed/${id}`),
   previewResult:   (id, rows) => API.get(`/preprocessed/${id}/preview`, { params: { rows } }),
+  analyzeResult:   (id, target) => API.get(`/preprocessed/${id}/analyze`, { params: target ? { target } : {} }),
   deleteResult:    (id)      => API.delete(`/preprocessed/${id}`),
   downloadResult:  (id)      => `${BASE_URL}/preprocessed/${id}/download`,
 }

@@ -9,6 +9,7 @@ import {
 import { useNavigate as useNav } from 'react-router-dom'
 import { experimentsAPI } from '../api/client'
 import Topbar from '../components/Topbar'
+import ModelCompareCharts from '../components/ModelCompareCharts'
 
 /* ─── helpers ─────────────────────────────────────────────────────────── */
 function StatusBadge({ status, large }) {
@@ -416,7 +417,7 @@ export default function ExperimentDetail() {
                 Results ({results.filter(r => r.status === 'completed').length}/{results.length} completed)
               </h3>
               <div className="flex gap-1 bg-white rounded-lg border border-slate-200 p-1">
-                {[['cards','Model Cards'], ['table','Compare Table']].map(([k,l]) => (
+                {[['cards','Model Cards'], ['table','Compare Table'], ['charts','Charts']].map(([k,l]) => (
                   <button key={k} onClick={() => setTab(k)}
                           className={`px-3 py-1.5 rounded text-xs font-semibold transition-all
                             ${tab === k ? 'text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
@@ -444,6 +445,10 @@ export default function ExperimentDetail() {
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <CompareTable expId={id} problemType={exp.problem_type} />
               </div>
+            )}
+
+            {tab === 'charts' && (
+              <ModelCompareCharts expId={id} problemType={exp.problem_type} />
             )}
           </div>
         )}

@@ -2,13 +2,21 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Database, GitBranch, FlaskConical, Clock,
-  Upload, Plus, BookOpen, ArrowRight,
-  TrendingUp, CheckCircle2, XCircle, Loader2, Trophy,
+  Upload, Plus, ArrowRight,
+  Loader2, Trophy,
 } from 'lucide-react'
+import {
+  ResponsiveContainer, PieChart, Pie, Cell, Tooltip,
+} from 'recharts'
 import { dashboardAPI } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import Topbar from '../components/Topbar'
 
+// ── Palette ────────────────────────────────────────────────────────────────────
+const TYPE_COLORS  = { classification: '#6366F1', regression: '#10B981', clustering: '#F59E0B' }
+const MODEL_COLORS = ['#6366F1','#10B981','#F59E0B','#EF4444','#3B82F6','#8B5CF6','#EC4899','#14B8A6','#F97316','#84CC16']
+
+// ── Small helpers ──────────────────────────────────────────────────────────────
 function StatCard({ icon: Icon, label, value, sub, color }) {
   return (
     <div className="bg-white rounded-xl p-5 border border-slate-200 hover:shadow-md transition-shadow">
@@ -45,12 +53,24 @@ function fmt(iso) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+const PieTooltip = ({ active, payload }) => {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg shadow-lg px-3 py-2 text-xs">
+      <p className="font-semibold text-slate-700">{payload[0].name}</p>
+      <p style={{ color: payload[0].payload.fill }}>{payload[0].value}</p>
+    </div>
+  )
+}
+
+// ── Main ───────────────────────────────────────────────────────────────────────
 export default function Dashboard() {
   const { user }    = useAuth()
   const navigate    = useNavigate()
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error,   setError]   = useState('')
+  const [data,      setData]    = useState(null)
+  const [loading,   setLoading] = useState(true)
+  const [error,     setError]   = useState('')
+  const [typeFilter, setTypeFilter] = useState('all')   // 'all' | 'classification' | 'regression' | 'clustering'
 
   useEffect(() => {
     dashboardAPI.get()
@@ -60,6 +80,21 @@ export default function Dashboard() {
   }, [])
 
   const summary = data?.summary || {}
+
+  // Build Pie data for experiment types
+  const typeChartData = Object.entries(summary.experiments_by_type || {})
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => ({ name: k.charAt(0).toUpperCase() + k.slice(1), value: v, fill: TYPE_COLORS[k] || '#94A3B8' }))
+
+  // Build Pie data for models used (top 8)
+  const modelChartData = (summary.models_used || [])
+    .slice(0, 8)
+    .map((m, i) => ({ name: m.model_name, value: m.count, fill: MODEL_COLORS[i % MODEL_COLORS.length] }))
+
+  // Filtered recent experiments
+  const filteredExps = (data?.recent_experiments || []).filter(
+    e => typeFilter === 'all' || e.problem_type === typeFilter
+  )
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -95,7 +130,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Stats */}
         {loading ? (
           <div className="flex justify-center py-12">
             <Loader2 size={28} className="text-primary-500 animate-spin-slow" />
@@ -104,16 +138,100 @@ export default function Dashboard() {
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-red-600 text-sm">{error}</div>
         ) : (
           <>
+            {/* Stats */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard icon={Database}    label="Total Datasets"     value={summary.total_datasets}
+              <StatCard icon={Database}     label="Total Datasets"   value={summary.total_datasets}
                         color="#6366F1" sub={`${data?.recent_datasets?.length || 0} recent`} />
-              <StatCard icon={GitBranch}   label="Preprocessed"        value={summary.total_preprocessed}
+              <StatCard icon={GitBranch}    label="Preprocessed"     value={summary.total_preprocessed}
                         color="#06B6D4" />
-              <StatCard icon={FlaskConical} label="Experiments"         value={summary.total_experiments}
+              <StatCard icon={FlaskConical} label="Experiments"      value={summary.total_experiments}
                         color="#F59E0B" sub={`${summary.experiments_by_status?.completed || 0} done`} />
-              <StatCard icon={Clock}       label="Experiment Statuses" value={`${summary.experiments_by_status?.running || 0} running`}
+              <StatCard icon={Clock}        label="Running Now"      value={summary.experiments_by_status?.running || 0}
                         color="#10B981" />
             </div>
+
+            {/* Charts row */}
+            {(typeChartData.length > 0 || modelChartData.length > 0) && (
+              <div className="grid lg:grid-cols-2 gap-5">
+
+                {/* Experiment types pie */}
+                {typeChartData.length > 0 && (
+                  <div className="bg-white rounded-xl border border-slate-200 p-5">
+                    <p className="text-sm font-semibold text-slate-700 mb-1">Experiments by Type</p>
+                    <p className="text-xs text-slate-400 mb-3">Click a slice to filter experiments below</p>
+                    <div className="flex items-center gap-4">
+                      <ResponsiveContainer width={160} height={160}>
+                        <PieChart>
+                          <Pie data={typeChartData} dataKey="value" nameKey="name"
+                               cx="50%" cy="50%" innerRadius={40} outerRadius={70}
+                               paddingAngle={3}
+                               onClick={(entry) => setTypeFilter(
+                                 typeFilter === entry.name.toLowerCase() ? 'all' : entry.name.toLowerCase()
+                               )}>
+                            {typeChartData.map((entry, i) => (
+                              <Cell key={i} fill={entry.fill}
+                                    stroke={typeFilter === entry.name.toLowerCase() ? '#1e293b' : 'none'}
+                                    strokeWidth={typeFilter === entry.name.toLowerCase() ? 2 : 0}
+                                    style={{ cursor: 'pointer' }} />
+                            ))}
+                          </Pie>
+                          <Tooltip content={<PieTooltip />} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="space-y-2">
+                        {typeChartData.map(d => (
+                          <button key={d.name}
+                                  onClick={() => setTypeFilter(typeFilter === d.name.toLowerCase() ? 'all' : d.name.toLowerCase())}
+                                  className={`flex items-center gap-2 w-full px-2 py-1 rounded-lg transition-all text-left
+                                    ${typeFilter === d.name.toLowerCase() ? 'bg-slate-100' : 'hover:bg-slate-50'}`}>
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.fill }} />
+                            <span className="text-xs text-slate-700">{d.name}</span>
+                            <span className="ml-auto text-xs font-bold text-slate-800">{d.value}</span>
+                          </button>
+                        ))}
+                        {typeFilter !== 'all' && (
+                          <button onClick={() => setTypeFilter('all')}
+                                  className="text-xs text-primary-600 hover:underline mt-1">
+                            Clear filter
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Models used pie */}
+                {modelChartData.length > 0 && (
+                  <div className="bg-white rounded-xl border border-slate-200 p-5">
+                    <p className="text-sm font-semibold text-slate-700 mb-1">Models Used</p>
+                    <p className="text-xs text-slate-400 mb-3">Completed training runs per model</p>
+                    <div className="flex items-center gap-4">
+                      <ResponsiveContainer width={160} height={160}>
+                        <PieChart>
+                          <Pie data={modelChartData} dataKey="value" nameKey="name"
+                               cx="50%" cy="50%" innerRadius={40} outerRadius={70}
+                               paddingAngle={3}>
+                            {modelChartData.map((entry, i) => (
+                              <Cell key={i} fill={entry.fill} />
+                            ))}
+                          </Pie>
+                          <Tooltip content={<PieTooltip />} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="space-y-1.5 flex-1 overflow-y-auto max-h-[160px]">
+                        {modelChartData.map(d => (
+                          <div key={d.name} className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.fill }} />
+                            <span className="text-xs text-slate-700 truncate flex-1" title={d.name}>{d.name}</span>
+                            <span className="text-xs font-bold text-slate-800 shrink-0">{d.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Experiment status breakdown */}
             {summary.experiments_by_status && (
@@ -171,25 +289,33 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* Recent Experiments */}
+              {/* Recent Experiments — filterable */}
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-                  <h3 className="text-sm font-semibold text-slate-800">Recent Experiments</h3>
+                  <h3 className="text-sm font-semibold text-slate-800">
+                    Recent Experiments
+                    {typeFilter !== 'all' && (
+                      <span className="ml-2 text-xs font-normal text-indigo-600 capitalize">({typeFilter})</span>
+                    )}
+                  </h3>
                   <button onClick={() => navigate('/experiments')}
                           className="text-xs text-primary-600 hover:text-primary-700 font-medium flex items-center gap-1">
                     View All <ArrowRight size={12} />
                   </button>
                 </div>
-                {data?.recent_experiments?.length === 0 ? (
-                  <div className="px-5 py-8 text-center text-slate-400 text-sm">No experiments yet</div>
+                {filteredExps.length === 0 ? (
+                  <div className="px-5 py-8 text-center text-slate-400 text-sm">
+                    {typeFilter !== 'all' ? `No recent ${typeFilter} experiments` : 'No experiments yet'}
+                  </div>
                 ) : (
                   <div className="divide-y divide-slate-50">
-                    {data?.recent_experiments?.map(e => (
+                    {filteredExps.map(e => (
                       <div key={e.id}
                            className="flex items-center gap-3 px-5 py-3 table-row-hover cursor-pointer"
                            onClick={() => navigate(`/experiments/${e.id}`)}>
-                        <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center shrink-0">
-                          <FlaskConical size={14} className="text-amber-500" />
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                             style={{ background: (TYPE_COLORS[e.problem_type] || '#6366F1') + '18' }}>
+                          <FlaskConical size={14} style={{ color: TYPE_COLORS[e.problem_type] || '#6366F1' }} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-slate-800 truncate">{e.name}</p>
@@ -224,7 +350,13 @@ export default function Dashboard() {
                         <tr key={i} className="table-row-hover cursor-pointer"
                             onClick={() => navigate(`/experiments/${m.experiment_id}`)}>
                           <td className="px-5 py-3 font-medium text-slate-800">{m.experiment_name}</td>
-                          <td className="px-5 py-3 capitalize text-slate-600">{m.problem_type}</td>
+                          <td className="px-5 py-3 capitalize">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-medium"
+                                  style={{ background: (TYPE_COLORS[m.problem_type] || '#6366F1') + '18',
+                                           color: TYPE_COLORS[m.problem_type] || '#6366F1' }}>
+                              {m.problem_type}
+                            </span>
+                          </td>
                           <td className="px-5 py-3 text-primary-600 font-medium">{m.best_model}</td>
                           <td className="px-5 py-3 text-slate-500">{m.primary_metric}</td>
                           <td className="px-5 py-3 font-bold text-emerald-600">

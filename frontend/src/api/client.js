@@ -1,6 +1,7 @@
 import axios from 'axios'
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const BASE_URL = import.meta.env.VITE_API_URL ||
+  `${window.location.protocol}//${window.location.hostname}:5000`
 
 const API = axios.create({
   baseURL: BASE_URL,
@@ -43,6 +44,7 @@ export const datasetsAPI = {
   list:     ()          => API.get('/datasets/'),
   get:      (id)        => API.get(`/datasets/${id}`),
   meta:     (id)        => API.get(`/datasets/${id}/meta`),
+  analyze:  (id, target) => API.get(`/datasets/${id}/analyze`, { params: target ? { target } : {} }),
   delete:   (id)        => API.delete(`/datasets/${id}`),
   download: (id)        => `${BASE_URL}/datasets/${id}/download`,
 }
@@ -57,6 +59,7 @@ export const preprocessAPI = {
   listResults:     ()        => API.get('/preprocessed/'),
   getResult:       (id)      => API.get(`/preprocessed/${id}`),
   previewResult:   (id, rows) => API.get(`/preprocessed/${id}/preview`, { params: { rows } }),
+  analyzeResult:   (id, target) => API.get(`/preprocessed/${id}/analyze`, { params: target ? { target } : {} }),
   deleteResult:    (id)      => API.delete(`/preprocessed/${id}`),
   downloadResult:  (id)      => `${BASE_URL}/preprocessed/${id}/download`,
 }
@@ -79,6 +82,22 @@ export const experimentsAPI = {
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 export const dashboardAPI = {
   get: () => API.get('/dashboard'),
+}
+
+// ── Explainability (XAI) ──────────────────────────────────────────────────────
+export const explainAPI = {
+  // Feature importance (from DB — fast)
+  importance: (resultId)              => API.get(`/explain/${resultId}/importance`),
+  // Feature names + stats for input form building
+  features:   (resultId)              => API.get(`/explain/${resultId}/features`),
+  // SHAP for a custom row  { row: { feature: value } }
+  shap:       (resultId, row)         => API.post(`/explain/${resultId}/shap`,    { row }),
+  // LIME for a custom row
+  lime:       (resultId, row)         => API.post(`/explain/${resultId}/lime`,    { row }),
+  // What-If prediction for a custom row
+  predict:    (resultId, row)         => API.post(`/explain/${resultId}/predict`, { row }),
+  // Bias detection for a sensitive column
+  bias:       (resultId, sensitiveCol)=> API.post(`/explain/${resultId}/bias`,    { sensitive_col: sensitiveCol }),
 }
 
 export default API

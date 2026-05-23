@@ -4,9 +4,12 @@ import {
   Play, Loader2, AlertCircle, CheckCircle2, Trophy,
   Download, ArrowLeft, Clock, Database, GitBranch,
   XCircle, RefreshCw, BarChart2, Info, ChevronDown, ChevronUp,
+  Sparkles,
 } from 'lucide-react'
+import { useNavigate as useNav } from 'react-router-dom'
 import { experimentsAPI } from '../api/client'
 import Topbar from '../components/Topbar'
+import ModelCompareCharts from '../components/ModelCompareCharts'
 
 /* ─── helpers ─────────────────────────────────────────────────────────── */
 function StatusBadge({ status, large }) {
@@ -69,6 +72,7 @@ function ConfusionMatrix({ matrix }) {
 
 function ModelResultCard({ result, isBest, expId }) {
   const [expanded, setExpanded] = useState(false)
+  const navToXAI = useNav()
   const metrics = result.metrics || {}
   const scalarMetrics = Object.entries(metrics).filter(([, v]) => typeof v === 'number')
   const matrix = metrics.confusion_matrix
@@ -83,6 +87,8 @@ function ModelResultCard({ result, isBest, expId }) {
       a.download = `${result.model_name}.pkl`; a.click()
     })
   }
+
+  const goExplain = () => navToXAI(`/learning?exp_id=${expId}&result_id=${result.id}`)
 
   return (
     <div className={`rounded-xl border-2 overflow-hidden transition-all
@@ -114,10 +120,19 @@ function ModelResultCard({ result, isBest, expId }) {
         <div className="flex items-center gap-2">
           <StatusBadge status={result.status} />
           {result.status === 'completed' && (
-            <button onClick={downloadModel}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors" title="Download .pkl">
-              <Download size={14} />
-            </button>
+            <>
+              {/* Explain with XAI */}
+              <button onClick={goExplain}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold
+                                 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+                      title="Explain this model">
+                <Sparkles size={11} /> Explain
+              </button>
+              <button onClick={downloadModel}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors" title="Download .pkl">
+                <Download size={14} />
+              </button>
+            </>
           )}
           {scalarMetrics.length > 0 && (
             <button onClick={() => setExpanded(v => !v)}
@@ -402,7 +417,7 @@ export default function ExperimentDetail() {
                 Results ({results.filter(r => r.status === 'completed').length}/{results.length} completed)
               </h3>
               <div className="flex gap-1 bg-white rounded-lg border border-slate-200 p-1">
-                {[['cards','Model Cards'], ['table','Compare Table']].map(([k,l]) => (
+                {[['cards','Model Cards'], ['table','Compare Table'], ['charts','Charts']].map(([k,l]) => (
                   <button key={k} onClick={() => setTab(k)}
                           className={`px-3 py-1.5 rounded text-xs font-semibold transition-all
                             ${tab === k ? 'text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
@@ -430,6 +445,10 @@ export default function ExperimentDetail() {
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <CompareTable expId={id} problemType={exp.problem_type} />
               </div>
+            )}
+
+            {tab === 'charts' && (
+              <ModelCompareCharts expId={id} problemType={exp.problem_type} />
             )}
           </div>
         )}

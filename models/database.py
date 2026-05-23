@@ -147,25 +147,27 @@ class Experiment(db.Model):
 
 class ExperimentResult(db.Model):
     __tablename__ = 'experiment_results'
-    id              = db.Column(db.Integer, primary_key=True, autoincrement=True)
-    experiment_id   = db.Column(db.Integer, db.ForeignKey('experiments.id'), nullable=False)
-    model_name      = db.Column(db.String(100), nullable=False)
-    metrics_json    = db.Column(db.Text)        # full metrics dict as JSON
-    model_file_path = db.Column(db.String(500)) # relative path to .pkl
-    training_time   = db.Column(db.Float)       # seconds
-    status          = db.Column(db.String(20), default='pending')  # completed/failed
-    error_message   = db.Column(db.Text)
-    created_at      = db.Column(db.DateTime, default=datetime.utcnow)
+    id                     = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    experiment_id          = db.Column(db.Integer, db.ForeignKey('experiments.id'), nullable=False)
+    model_name             = db.Column(db.String(100), nullable=False)
+    metrics_json           = db.Column(db.Text)        # full metrics dict as JSON
+    feature_importance_json= db.Column(db.Text)        # {type, features:[{name,importance}]}
+    model_file_path        = db.Column(db.String(500)) # relative path to .pkl
+    training_time          = db.Column(db.Float)       # seconds
+    status                 = db.Column(db.String(20), default='pending')  # completed/failed
+    error_message          = db.Column(db.Text)
+    created_at             = db.Column(db.DateTime, default=datetime.utcnow)
 
     def to_dict(self):
         return {
-            'id':               self.id,
-            'experiment_id':    self.experiment_id,
-            'model_name':       self.model_name,
-            'metrics':          json.loads(self.metrics_json) if self.metrics_json else {},
-            'model_file_path':  self.model_file_path,
-            'training_time':    self.training_time,
-            'status':           self.status,
-            'error_message':    self.error_message,
-            'created_at':       self.created_at.isoformat() if self.created_at else None,
+            'id':                    self.id,
+            'experiment_id':         self.experiment_id,
+            'model_name':            self.model_name,
+            'metrics':               json.loads(self.metrics_json) if self.metrics_json else {},
+            'feature_importance':    json.loads(self.feature_importance_json) if self.feature_importance_json else None,
+            'model_file_path':       self.model_file_path,
+            'training_time':         self.training_time,
+            'status':                self.status,
+            'error_message':         self.error_message,
+            'created_at':            self.created_at.isoformat() if self.created_at else None,
         }

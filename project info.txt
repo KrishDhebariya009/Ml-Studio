@@ -1,0 +1,104 @@
+1. Overall Project Flow (The Big Picture)
+Think of ML Studio as a web platform where a user can upload uncleaned data, clean it, train Machine Learning models, and understand those models—all without writing a single line of code.
+
+How does data flow like a story?
+
+Frontend: The user opens the React website and clicks a button (like "Upload Dataset").
+Backend: The Flask server receives this request. It saves the dataset file on the hard drive and records the file's details into the database.
+Processing: When the user requests data cleaning or ML training, the backend triggers standard Python libraries (pandas, scikit-learn) to crunch the numbers.
+Response: The backend finishes the heavy lifting and sends a JSON response (like accuracies or chart data) back to the frontend, which displays the results beautifully.
+2. Flask Application Structure
+Your backend is built using Python and Flask. Instead of cramping all the code into one giant file, it uses a clean structure called Blueprints (Flask's way of grouping related code together).
+
+app.py: This is the engine of the car. It starts the server, connects to the database, sets up security keys, and glues all the Blueprints together.
+models/database.py: Defines all your Database tables (using SQLAlchemy).
+The Blueprints:
+authorization.py: Handles Login and Registration logic.
+datasets.py: Handles file uploads and reading.
+preprocess.py: Handles data cleaning and handling missing values.
+experiments.py: Handles the actual Machine Learning training.
+explain.py: Handles the visual Explanations (LIME and SHAP).
+3. API Working Logic
+APIs are the middle-men. Whenever the frontend needs something, it calls an API.
+
+Example Flow (Registration API - /register)
+
+Input: The API receives a JSON package containing {name, email, password}.
+Processing:
+It checks the database to ensure the email isn't already taken.
+It encrypts (hashes) the password using a library called bcrypt so hackers can't steal it.
+It saves the new user into the database.
+Output: It returns a "Success!" message along with a fresh JWT Token to log the user in immediately.
+Every feature follows this simple 3-step logic: Input -> Process Backend Logic -> Output JSON.
+
+4. JWT Authentication Logic
+JWT (JSON Web Token) acts as a digital VIP pass to ensure user safety and separate everyone's private work.
+
+Login: User sends their email and password. If the database verifies it, it hands the user a securely signed JWT Token.
+Verification: For every future request (like viewing a dataset), the frontend attaches this JWT Token in the request headers. The server inspects this token to verify exactly who made the request, ensuring User A cannot see User B's files.
+Logout: If a user logs out, they surrender their active token, and the backend places it into a TokenBlocklist database table. If anyone tries to use a blocklisted token later, the server instantly rejects it.
+5. Dataset Analysis Logic
+When a user uploads a dataset, the system needs to understand it before doing anything else. Here is how it behaves:
+
+Reading Data: The backend uses the pandas library to load the CSV or Excel file.
+Finding Columns: It inspects data types. Columns with numbers are classified as "Numerical Columns", whilst columns containing text are "Categorical Columns".
+Missing Values: It automatically counts how many empty cells (NaN) exist inside each column.
+Target Column: It intelligently scans for common column names like "Outcome", "Target", or "Price" to automatically suggest what the user might want the AI to predict.
+6. Preprocessing Pipeline Logic
+Raw data is often messy, and AI models can only understand numbers.
+
+Automatic Selection: When the user clicks "Auto-Preprocess", the system builds a cleaning routine (a Pipeline).
+If a numerical column has missing values, it selects Imputation (automatically fills empty cells with the average value).
+If a categorical column is text (like "Red", "Blue"), it selects Encoding (changes "Red" to 1, "Blue" to 2).
+It applies Scaling, shrinking super large numbers into a smaller 0 to 1 scale so the model trains efficiently.
+Execution: A PipelineExecutor executes these steps using scikit-learn and creates a Brand New, perfectly clean CSV file, which gets saved onto the hard disk and logged in the PreprocessedDataset table.
+7. Model Implementing Logic
+This is where the actual Machine Learning kicks in:
+
+Setup: The user selects a Target column to predict and checks off algorithms they want to test (e.g., Random Forest, Support Vector Machine).
+Train/Test Split: The system divides the cleaned data (train_test_split). Usually, 80% is given to the model to learn from (Train), and 20% is hidden to quiz the model later (Test).
+Training & Saving: The system loops through the selected algorithms and mathematically trains them. Once fully trained, it does not throw the model away! It saves the model object onto the hard drive as a .pkl file using joblib.
+Evaluation: The system scores the model on accuracy (F1_Score for classifications, R2_Score for predictions) and saves these metrics back into the database.
+8. Explainable AI Logic (XAI)
+Usually, ML models are treated as a "Black Box" (they yield an answer, but we don't know why exactly). We use XAI to fix this.
+
+SHAP Logic: SHAP calculates exactly how much power every single feature contributed to a final prediction universally. (e.g., "Age had a 15% impact, but Salary had a 60% impact on the loan approval").
+LIME Logic: LIME slightly tweaks (perturbs) the input values of one specific row to see if the model's answer changes. This tells us what influenced that single specific decision.
+Surrogate/What-If: A user can type entirely new, random numbers into the UI. The backend catches these numbers, loads the saved .pkl model file, and instantly asks the model to predict the result without having to retrain.
+9. Database Design and Usage
+Your backend uses SQLAlchemy, which is an ORM (Object Relational Mapper). This means you interact with the database using easy Python classes instead of writing raw SELECT * FROM queries.
+
+Tables Overview:
+
+Users & TokenBlocklist (Security and Profiles).
+Datasets (Stores details of raw dataset files like size and file path).
+PreprocessedDataset (Stores the path to the newly cleaned dataset and its exact steps).
+Experiment (Stores ML configuration setting parameters like Random State, Train Size).
+ExperimentResult (Stores Accuracy scores, Error messages, and the hard-drive path to the .pkl model files).
+The Database acts as the core memory, securely mapping which .pkl and .csv files belong to which user account.
+
+10. End-to-End Line Flow of Project
+Here is the exact lifespan of a request from start to end:
+
+User drops a CSV on the screen -> React sends it to the Flask /datasets/upload API -> Flask saves it locally -> Returns Dataset ID.
+User goes to data cleaning -> Flask analyzes it and suggests cleaning steps -> User confirms -> Flask cleans the data mathematically and saves a new preprocessed.csv.
+User selects ML algorithms -> Flask pulls the clean data, trains models, scores them, and saves a model.pkl to the drive.
+User clicks "Explain Model" -> React requests the data -> Flask uses SHAP logic on the saved model -> Returns graph data for the user to understand.
+11. Dockerization Logic
+Why Docker? If someone tries to run your project on a Mac vs Windows, they might get Python version errors or miss dependencies. Docker fixes this. Docker creates isolated "Containers" that hold everything the app needs inside a mini-Linux system.
+
+How we use it: The docker-compose.yml file ties three independent containers together:
+
+db (Runs the Postgres SQL Database automatically).
+backend (Runs the Python Flask APIs inside a secure container).
+frontend (Runs the Node React interface). They are all connected flawlessly to a private internal network.
+12. Changes Made for Dockerization
+To transition the project onto Docker, a few major configurations were required:
+
+Database Connection Swap: Rather than using a fixed local file database (sqlite:///ml_studio.db), the system was upgraded to accept a dynamically passed DATABASE_URL environment variable for PostgreSQL.
+Volume Mapping: If a Docker container suddenly restarts, all saved files inside it are wiped. To prevent user dataset loss, "Volume Mounts" were mapped in the docker-compose.yml file, bridging folders like /datasets and /saved_models directly to the host machine's hard drive securely.
+Ports Integration: We exposed standard web ports (5000 for backend and 5173 for frontend) so the host machine's browser could see the application inside the Docker containers!
+
+
+
+

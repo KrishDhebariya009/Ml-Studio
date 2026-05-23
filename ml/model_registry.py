@@ -30,6 +30,12 @@ try:
 except ImportError:
     _XGBOOST = False
 
+try:
+    from ml.lstm_model import LSTMRegressor
+    _LSTM = True
+except ImportError:
+    _LSTM = False
+
 
 # ── Classification ────────────────────────────────────────────────────────────
 
@@ -117,6 +123,22 @@ if _XGBOOST:
         "class":          XGBRegressor,
         "default_params": {"n_estimators": 100, "random_state": 42, "verbosity": 0},
         "description":    "Gradient boosted trees for regression. Generally top-performer.",
+    }
+
+if _LSTM:
+    REGRESSION_MODELS["LSTMRegressor"] = {
+        "class":          LSTMRegressor,
+        "default_params": {
+            "units":             64,
+            "window":            10,
+            "epochs":            100,
+            "batch":             32,
+            "dropout":           0.2,
+            "patience":          10,
+            "max_train_samples": 20000,
+            "verbose":           0,
+        },
+        "description": "Stacked LSTM neural network for time-series regression. Captures temporal patterns across a 10-day window.",
     }
 
 

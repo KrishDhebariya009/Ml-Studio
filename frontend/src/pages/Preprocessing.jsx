@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { preprocessAPI, datasetsAPI } from '../api/client'
 import Topbar from '../components/Topbar'
+import DatasetInspector from '../components/DatasetInspector'
 
 /* ─── shared helpers ───────────────────────────────────────────────────── */
 function Modal({ open, onClose, children, title, width = 'max-w-xl' }) {
@@ -339,13 +340,7 @@ function MyResultsTab() {
   }
 
   const downloadCSV = (item) => {
-    const t = localStorage.getItem('ml_token')
-    fetch(`http://localhost:5000/preprocessed/${item.id}/download`, {
-      headers: { Authorization: `Bearer ${t}` }
-    }).then(r => r.blob()).then(b => {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b)
-      a.download = `${item.name}.csv`; a.click()
-    })
+    window.location.href = preprocessAPI.downloadResult(item.id)
   }
 
   return (
@@ -497,16 +492,16 @@ function MyResultsTab() {
 
 /* ─── Main page ─────────────────────────────────────────────────────────── */
 export default function Preprocessing() {
-  const [tab, setTab] = useState('new')
+  const [tab, setTab] = useState('inspector')
 
   return (
     <div className="flex flex-col min-h-screen">
-      <Topbar title="Preprocessing" subtitle="Build and apply preprocessing pipelines" />
+      <Topbar title="Preprocessing" subtitle="Inspect datasets and build preprocessing pipelines" />
       <main className="flex-1 p-6 animate-fade-in">
 
         {/* Tabs */}
         <div className="flex gap-1 bg-white rounded-xl border border-slate-200 p-1 mb-6 w-fit">
-          {[['new', 'New Pipeline'], ['results', 'My Results']].map(([k, label]) => (
+          {[['inspector', 'Dataset Inspector'], ['new', 'New Pipeline'], ['results', 'My Results']].map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)}
                     className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all
                       ${tab === k ? 'text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
@@ -516,8 +511,9 @@ export default function Preprocessing() {
           ))}
         </div>
 
-        {tab === 'new'     && <NewPipelineTab />}
-        {tab === 'results' && <MyResultsTab />}
+        {tab === 'inspector' && <DatasetInspector />}
+        {tab === 'new'       && <NewPipelineTab />}
+        {tab === 'results'   && <MyResultsTab />}
       </main>
     </div>
   )
